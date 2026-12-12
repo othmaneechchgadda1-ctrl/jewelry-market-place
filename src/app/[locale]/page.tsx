@@ -12,6 +12,7 @@ import { BoutiqueCard } from "@/components/boutique/boutique-card";
 import { Section } from "@/components/ui/section";
 import { HeadsetIcon, LockIcon, ShieldIcon, StarIcon } from "@/components/ui/icons";
 import { alternates } from "@/lib/seo";
+import { mediaUrl } from "@/server/storage";
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { locale } = await pageLocale(params);
@@ -21,7 +22,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 export default async function Home({ params }: PageProps) {
   const { locale, dict: d } = await pageLocale(params);
   const now = new Date();
-  const [categories, featuredPlacements, newArrivals, popular, wedding, boutiques] = await Promise.all([
+  const [categories, featuredPlacements, newArrivals, popular, wedding, boutiques, banners] = await Promise.all([
     getCategoryTree(locale),
     db.featuredPlacement.findMany({ where: { type: "PRODUCT", startsAt: { lte: now }, OR: [{ endsAt: null }, { endsAt: { gt: now } }] }, orderBy: { position: "asc" }, take: 8 }),
     listPublicProducts(locale, {}, [{ publishedAt: "desc" }], 8),
@@ -29,6 +30,7 @@ export default async function Home({ params }: PageProps) {
     listPublicProducts(locale, { OR: [{ salesCount: { gt: 0 } }, { viewCount: { gt: 0 } }] }, [{ salesCount: "desc" }, { viewCount: "desc" }], 4),
     listPublicProducts(locale, { collections: { some: { collection: { slug: "wedding" } } } }, [{ publishedAt: "desc" }], 4),
     getFeaturedBoutiques(6),
+    db.homepageBanner.findMany({ where: { isActive: true }, orderBy: { position: "asc" }, take: 3 }),
   ]);
   const featured = await getPublicProductsByIds(featuredPlacements.map((f) => f.productId!).filter(Boolean), locale);
   const sponsoredIds = new Set(featuredPlacements.filter((f) => f.isSponsored).map((f) => f.productId!));
@@ -59,6 +61,22 @@ export default async function Home({ params }: PageProps) {
           </div>
         </div>
       </section>
+
+      {banners.length > 0 && (
+        <section className="container-page grid gap-4 pt-10 md:grid-cols-3" aria-label={d.admin?.banners?.title ?? undefined}>
+          {banners.map((b) => {
+            const c = ((b.content as Record<string, { title?: string; subtitle?: string }>)[locale] ?? {});
+            const img = mediaUrl(b.imageKey);
+            const inner = (
+              <div className="relative flex min-h-40 flex-col justify-end overflow-hidden rounded-2xl bg-charcoal p-6 text-cream">
+                {img && <Image src={img} alt="" fill sizes="(max-width:768px) 100vw, 33vw" className="object-cover opacity-60" />}
+                <div className="relative"><p className="font-display text-2xl">{c.title}</p>{c.subtitle && <p className="mt-1 text-sm text-cream/85">{c.subtitle}</p>}</div>
+              </div>
+            );
+            return b.link ? <Link key={b.id} href={href(locale, b.link)}>{inner}</Link> : <div key={b.id}>{inner}</div>;
+          })}
+        </section>
+      )}
 
       {/* Categories */}
       <Section eyebrow={d.nav.categories} title={d.home.categoriesTitle} action={{ label: d.common.viewAll, href: href(locale, "/categories") }}>

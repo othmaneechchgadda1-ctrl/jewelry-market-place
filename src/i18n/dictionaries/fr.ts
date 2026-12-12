@@ -899,6 +899,7 @@ const fr: Dictionary = {
     goHome: "Retour à l'accueil",
   },
   legal: {
+    contactNotConfigured: "L'e-mail et le téléphone du support ne sont pas encore configurés (SUPPORT_EMAIL et SUPPORT_PHONE).",
     reviewNotice:
       "Texte modèle pour le développement. Cette page doit être revue par un juriste marocain qualifié avant le lancement.",
   },

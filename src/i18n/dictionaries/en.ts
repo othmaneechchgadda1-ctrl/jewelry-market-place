@@ -898,6 +898,7 @@ const en = {
     goHome: "Back to home",
   },
   legal: {
+    contactNotConfigured: "Support email and phone are not configured yet (set SUPPORT_EMAIL and SUPPORT_PHONE).",
     reviewNotice:
       "Template text for development. This page must be reviewed by a qualified Moroccan legal professional before launch.",
   },

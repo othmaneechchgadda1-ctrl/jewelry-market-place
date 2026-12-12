@@ -894,6 +894,7 @@ const ar: Dictionary = {
     goHome: "العودة إلى الرئيسية",
   },
   legal: {
+    contactNotConfigured: "لم يُضبط بعد البريد الإلكتروني ورقم هاتف الدعم (SUPPORT_EMAIL وSUPPORT_PHONE).",
     reviewNotice: "نص نموذجي لأغراض التطوير. يجب أن يراجع هذه الصفحة مختص قانوني مغربي مؤهل قبل الإطلاق.",
   },
 };
