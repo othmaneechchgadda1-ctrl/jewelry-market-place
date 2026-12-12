@@ -129,7 +129,7 @@ export async function placeOrder(actor: Actor, raw: unknown, locale: Locale) {
         await tx.inventoryAdjustment.create({ data: { productId: p.id, type: "RESERVE", delta: 0, reservedDelta: item.quantity, reason: `order ${order.number}`, actorId: actor.id } });
         await tx.analyticsEvent.create({ data: { type: "PURCHASE", productId: p.id, boutiqueId: p.boutiqueId, userId: actor.id, metadata: { orderId: order.id, quantity: item.quantity } } });
       }
-      await notify(g.boutique.ownerId, "NEW_ORDER", { number: order.number }, `/fr/seller/orders/${so.id}`, tx);
+      await notify(g.boutique.ownerId, "NEW_ORDER", { number: order.number }, `/seller/orders/${so.id}`, tx);
     }
     await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
     if (input.saveAddress) {
@@ -185,7 +185,7 @@ async function consumeReservations(tx: Tx, sellerOrderId: string, actorId: strin
     await tx.inventoryAdjustment.create({ data: { productId: it.productId, type: "SALE", delta: -it.quantity, reservedDelta: -it.quantity, reason: "order accepted", actorId } });
     await tx.boutique.update({ where: { id: it.boutiqueId }, data: { salesCount: { increment: it.quantity } } });
     if (p.quantityAvailable - p.quantityReserved <= p.lowStockThreshold) {
-      await notify(it.boutique.ownerId, "LOW_STOCK", { product: it.titleSnapshot, count: p.quantityAvailable - p.quantityReserved }, `/fr/seller/inventory`, tx);
+      await notify(it.boutique.ownerId, "LOW_STOCK", { product: it.titleSnapshot, count: p.quantityAvailable - p.quantityReserved }, `/seller/inventory`, tx);
     }
   }
 }
@@ -350,7 +350,7 @@ export async function buyerRequest(actor: Actor, sellerOrderId: string, type: "C
         await tx.orderStatusHistory.create({ data: { sellerOrderId: so.id, fromStatus: "PENDING", toStatus: "CANCELLED", actorId: actor.id, note: reason } });
         await tx.orderRequest.create({ data: { sellerOrderId: so.id, buyerId: actor.id, type, reason, status: "COMPLETED", resolvedAt: new Date() } });
         await syncOrderStatus(tx, so.orderId);
-        await notify(so.boutique.ownerId, "ORDER_CANCELLED", { number: so.order.number, boutique: so.boutique.name }, `/fr/seller/orders/${so.id}`, tx);
+        await notify(so.boutique.ownerId, "ORDER_CANCELLED", { number: so.order.number, boutique: so.boutique.name }, `/seller/orders/${so.id}`, tx);
       });
       return "CANCELLED";
     }
@@ -361,7 +361,7 @@ export async function buyerRequest(actor: Actor, sellerOrderId: string, type: "C
     if (days > 14) throw new AppError("return_window_closed");
   }
   await db.orderRequest.create({ data: { sellerOrderId: so.id, buyerId: actor.id, type, reason } });
-  await notify(so.boutique.ownerId, "BUYER_REQUEST", { type, number: so.order.number }, `/fr/seller/orders/${so.id}`);
+  await notify(so.boutique.ownerId, "BUYER_REQUEST", { type, number: so.order.number }, `/seller/orders/${so.id}`);
   return "REQUESTED";
 }
 
@@ -384,7 +384,7 @@ export async function openDispute(actor: Actor, orderId: string, subject: string
   const d = await db.dispute.create({
     data: { orderId, sellerOrderId: sellerOrderId || null, openedById: actor.id, subject: subject.trim().slice(0, 150), messages: { create: { authorId: actor.id, body: message.trim().slice(0, 5000) } } },
   });
-  await notifyAdmins("NEW_DISPUTE", { number: order.number }, `/fr/admin/disputes/${d.id}`);
+  await notifyAdmins("NEW_DISPUTE", { number: order.number }, `/admin/disputes/${d.id}`);
   await audit({ actorId: actor.id, action: "dispute.opened", entityType: "Dispute", entityId: d.id });
   return d;
 }

@@ -396,6 +396,16 @@ const ar: Dictionary = {
     downloadData: "تنزيل بياناتي (JSON)",
     searchHistory: "سجل البحث",
     clearSearchHistory: "مسح سجل البحث",
+    changePassword: "تغيير كلمة المرور",
+    currentPassword: "كلمة المرور الحالية",
+    passwordChanged: "تم تغيير كلمة المرور. تم تسجيل الخروج من الأجهزة الأخرى.",
+    profileSaved: "تم حفظ الملف الشخصي.",
+    welcome: "مرحبًا، {name}",
+    recentOrders: "الطلبات الأخيرة",
+    conversationAbout: "بخصوص: {product}",
+    you: "أنت",
+    editAddress: "تعديل",
+    pendingRequests: "طلباتك",
   },
   seller: {
     nav: {
@@ -659,6 +669,7 @@ const ar: Dictionary = {
       updated: "تم تحديث الطلب.",
       expiresAt: "يُلغى تلقائياً إن لم يُقبل قبل {date}",
       agreedPrice: "السعر المتفق عليه",
+      invoice: "الفاتورة {number} · تشمل الضريبة على القيمة المضافة {rate}%",
     },
     inventory: {
       title: "المخزون",
@@ -860,6 +871,7 @@ const ar: Dictionary = {
     PRODUCT_REPORTED: "منتج مُبلَّغ عنه: {product}.",
     NEW_DISPUTE: "نزاع جديد على الطلب {number}.",
     SUSPICIOUS_ACTIVITY: "نشاط مشبوه: {detail}",
+    DATA_REQUEST: "طلب جديد بخصوص البيانات الشخصية ({type}).",
     NEW_MESSAGE: "رسالة جديدة: {subject}",
     BUYER_REQUEST: "طلب {type} جديد على الطلب {number}.",
     DISPUTE_REPLY: "رد جديد على ملف الدعم الخاص بك.",

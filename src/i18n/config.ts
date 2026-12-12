@@ -55,3 +55,10 @@ export function parsePath(pathname: string): { locale: Locale | null; canonicalP
   }
   return { locale: first, canonicalPath: "/" + rest.join("/") };
 }
+
+/** Notification links are stored as canonical paths ("/seller/orders/x"); localize them for display or email. */
+export function localizeLink(link: string | null | undefined, locale: Locale): string {
+  if (!link) return href(locale);
+  const stripped = link.replace(/^\/(fr|en|ar)(?=\/|$)/, "") || "/";
+  return href(locale, stripped);
+}

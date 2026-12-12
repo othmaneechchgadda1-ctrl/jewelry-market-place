@@ -83,3 +83,10 @@ export async function getPublicBoutique(slug: string, locale: Locale) {
     googleMapsUri: b.googleRating?.mapsUri ?? null,
   };
 }
+
+/** Public cards for a set of boutiques (APPROVED only), e.g. a buyer's followed boutiques. */
+export async function getBoutiqueCardsByIds(ids: string[]) {
+  if (!ids.length) return [];
+  const rows = await db.boutique.findMany({ where: { id: { in: ids }, status: "APPROVED" }, select: cardSelect, orderBy: { name: "asc" } });
+  return rows.map(toCard);
+}

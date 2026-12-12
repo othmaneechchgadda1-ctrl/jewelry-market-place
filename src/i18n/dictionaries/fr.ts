@@ -398,6 +398,16 @@ const fr: Dictionary = {
     downloadData: "Télécharger mes données (JSON)",
     searchHistory: "Historique de recherche",
     clearSearchHistory: "Effacer l'historique de recherche",
+    changePassword: "Changer le mot de passe",
+    currentPassword: "Mot de passe actuel",
+    passwordChanged: "Mot de passe modifié. Les autres appareils ont été déconnectés.",
+    profileSaved: "Profil enregistré.",
+    welcome: "Bonjour, {name}",
+    recentOrders: "Commandes récentes",
+    conversationAbout: "Au sujet de : {product}",
+    you: "Vous",
+    editAddress: "Modifier",
+    pendingRequests: "Vos demandes",
   },
   seller: {
     nav: {
@@ -664,6 +674,7 @@ const fr: Dictionary = {
       updated: "Commande mise à jour.",
       expiresAt: "Annulation automatique si non acceptée avant le {date}",
       agreedPrice: "Prix convenu",
+      invoice: "Facture {number} · TVA {rate} % incluse",
     },
     inventory: {
       title: "Stock",
@@ -865,6 +876,7 @@ const fr: Dictionary = {
     PRODUCT_REPORTED: "Produit signalé : {product}.",
     NEW_DISPUTE: "Nouveau litige sur la commande {number}.",
     SUSPICIOUS_ACTIVITY: "Activité suspecte : {detail}",
+    DATA_REQUEST: "Nouvelle demande de données personnelles ({type}).",
     NEW_MESSAGE: "Nouveau message : {subject}",
     BUYER_REQUEST: "Nouvelle demande ({type}) sur la commande {number}.",
     DISPUTE_REPLY: "Nouvelle réponse sur votre dossier support.",

@@ -397,6 +397,16 @@ const en = {
     downloadData: "Download my data (JSON)",
     searchHistory: "Search history",
     clearSearchHistory: "Clear search history",
+    changePassword: "Change password",
+    currentPassword: "Current password",
+    passwordChanged: "Password changed. Other devices were signed out.",
+    profileSaved: "Profile saved.",
+    welcome: "Hello, {name}",
+    recentOrders: "Recent orders",
+    conversationAbout: "About: {product}",
+    you: "You",
+    editAddress: "Edit",
+    pendingRequests: "Your requests",
   },
   seller: {
     nav: {
@@ -663,6 +673,7 @@ const en = {
       updated: "Order updated.",
       expiresAt: "Auto-cancels if not accepted by {date}",
       agreedPrice: "Agreed price",
+      invoice: "Invoice {number} · VAT {rate}% included",
     },
     inventory: {
       title: "Inventory",
@@ -864,6 +875,7 @@ const en = {
     PRODUCT_REPORTED: "Product reported: {product}.",
     NEW_DISPUTE: "New dispute on order {number}.",
     SUSPICIOUS_ACTIVITY: "Suspicious activity: {detail}",
+    DATA_REQUEST: "New personal data request ({type}).",
     NEW_MESSAGE: "New message: {subject}",
     BUYER_REQUEST: "New {type} request on order {number}.",
     DISPUTE_REPLY: "New reply on your support case.",

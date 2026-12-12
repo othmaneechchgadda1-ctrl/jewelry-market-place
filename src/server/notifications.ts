@@ -3,7 +3,7 @@ import { db, type Tx } from "@/lib/db";
 import { sendEmail } from "@/server/email";
 import { tKey } from "@/i18n";
 import { env } from "@/lib/env";
-import type { Locale } from "@/i18n/config";
+import { localizeLink, type Locale } from "@/i18n/config";
 
 export type NotificationType =
   | "ORDER_CONFIRMED" | "ORDER_ACCEPTED" | "ORDER_REJECTED" | "ORDER_PREPARING" | "ORDER_SHIPPED" | "ORDER_DELIVERED"
@@ -11,7 +11,7 @@ export type NotificationType =
   | "NEW_ORDER" | "NEW_REVIEW" | "LOW_STOCK" | "VERIFICATION_APPROVED" | "VERIFICATION_REJECTED"
   | "VERIFICATION_INFO_REQUESTED" | "BOUTIQUE_SUSPENDED" | "PRODUCT_MODERATED"
   | "NEW_SELLER_APPLICATION" | "PRODUCT_REPORTED" | "NEW_DISPUTE" | "SUSPICIOUS_ACTIVITY" | "NEW_MESSAGE"
-  | "BUYER_REQUEST" | "DISPUTE_REPLY";
+  | "BUYER_REQUEST" | "DISPUTE_REPLY" | "DATA_REQUEST";
 
 /** Types that also trigger an email (in-app is always created). */
 const EMAIL_TYPES = new Set<NotificationType>([
@@ -39,7 +39,7 @@ export async function notify(
         const u = await db.user.findUnique({ where: { id: userId }, select: { email: true, preferredLocale: true } });
         if (!u) return;
         const text = renderNotification(u.preferredLocale, type, data);
-        const url = link ? `${env().APP_URL}${link}` : env().APP_URL;
+        const url = `${env().APP_URL}${localizeLink(link, u.preferredLocale)}`;
         await sendEmail({ to: u.email, subject: text.slice(0, 120), text: `${text}\n\n${url}` });
       } catch (e) {
         console.error("[notify:email]", e);

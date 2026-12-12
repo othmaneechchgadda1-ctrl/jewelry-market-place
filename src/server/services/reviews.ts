@@ -36,7 +36,7 @@ export async function createReview(actor: Actor, raw: unknown, photos: File[] = 
         },
       });
       await recomputeBoutiqueRating(item.boutiqueId, tx);
-      await notify(item.boutique.ownerId, "NEW_REVIEW", { rating: input.rating, boutique: item.boutique.name }, "/fr/seller/reviews", tx);
+      await notify(item.boutique.ownerId, "NEW_REVIEW", { rating: input.rating, boutique: item.boutique.name }, "/seller/reviews", tx);
       return r;
     });
     await audit({ actorId: actor.id, action: "review.created", entityType: "Review", entityId: review.id, metadata: { rating: input.rating } });

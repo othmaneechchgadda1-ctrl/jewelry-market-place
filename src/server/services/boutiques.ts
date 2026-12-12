@@ -105,7 +105,7 @@ export async function submitForVerification(actor: Actor) {
     await tx.boutique.update({ where: { id: boutique.id }, data: { status: "PENDING_VERIFICATION", submittedAt: new Date() } });
     await tx.verificationReview.create({ data: { boutiqueId: boutique.id, actorId: actor.id, decision: "SUBMITTED", fromStatus: boutique.status, toStatus: "PENDING_VERIFICATION" } });
     await audit({ actorId: actor.id, action: "verification.submitted", entityType: "Boutique", entityId: boutique.id }, tx);
-    await notifyAdmins("NEW_SELLER_APPLICATION", { boutique: boutique.name }, `/fr/admin/verifications/${boutique.id}`, tx);
+    await notifyAdmins("NEW_SELLER_APPLICATION", { boutique: boutique.name }, `/admin/verifications/${boutique.id}`, tx);
   });
 }
 
@@ -156,7 +156,7 @@ export async function decideBoutique(actor: Actor, boutiqueId: string, action: k
     await tx.verificationReview.create({ data: { boutiqueId: b.id, actorId: actor.id, decision: rule.decision, reason, fromStatus: b.status, toStatus: rule.to } });
     await audit({ actorId: actor.id, action: `verification.${action.toLowerCase()}`, entityType: "Boutique", entityId: b.id, metadata: { reason, from: b.status, to: rule.to }, ip }, tx);
     const type = action === "APPROVE" || action === "REINSTATE" ? "VERIFICATION_APPROVED" : action === "REJECT" ? "VERIFICATION_REJECTED" : action === "REQUEST_INFO" ? "VERIFICATION_INFO_REQUESTED" : "BOUTIQUE_SUSPENDED";
-    await notify(b.ownerId, type, { reason: reason ?? "" }, "/fr/seller/verification", tx);
+    await notify(b.ownerId, type, { reason: reason ?? "" }, "/seller/verification", tx);
     await refreshBoutiqueCounters(b.id, tx);
     return updated;
   });

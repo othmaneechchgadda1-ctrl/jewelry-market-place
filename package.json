@@ -14,7 +14,7 @@
     "db:deploy": "prisma migrate deploy",
     "db:seed": "tsx prisma/seed.ts",
     "db:reset": "prisma migrate reset --force",
-    "jobs": "tsx src/server/jobs/run.ts",
+    "jobs": "tsx --env-file-if-exists=.env --conditions=react-server src/server/jobs/run.ts",
     "test": "vitest run",
     "test:unit": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration"

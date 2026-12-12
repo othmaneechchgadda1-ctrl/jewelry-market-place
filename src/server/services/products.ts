@@ -323,7 +323,7 @@ export async function moderateProduct(actor: Actor, productId: string, action: "
   await audit({ actorId: actor.id, action: `moderation.product_${action.toLowerCase()}`, entityType: "Product", entityId: productId, metadata: { note } });
   const title = p.translations.find((t) => t.locale === p.sourceLocale)?.title ?? p.slug;
   const statusLabel = { APPROVE: "approved / approuvé", REJECT: "rejected / refusé", REMOVE: "removed / retiré", RESTORE: "restored / rétabli" }[action];
-  await notify(p.boutique.ownerId, "PRODUCT_MODERATED", { product: title, status: statusLabel }, `/fr/seller/products/${productId}`);
+  await notify(p.boutique.ownerId, "PRODUCT_MODERATED", { product: title, status: statusLabel }, `/seller/products/${productId}`);
 }
 
 export async function reportProduct(actor: Actor | null, productId: string, reason: string) {
@@ -333,7 +333,7 @@ export async function reportProduct(actor: Actor | null, productId: string, reas
   if (!p) throw new NotFoundError();
   await db.productReport.create({ data: { productId, reporterId: actor?.id ?? null, reason: r } });
   const { notifyAdmins } = await import("@/server/notifications");
-  await notifyAdmins("PRODUCT_REPORTED", { product: p.translations[0]?.title ?? p.slug }, `/fr/admin/reports`);
+  await notifyAdmins("PRODUCT_REPORTED", { product: p.translations[0]?.title ?? p.slug }, `/admin/reports`);
 }
 
 /** Manual stock adjustment with log. Cannot go below reserved units. */

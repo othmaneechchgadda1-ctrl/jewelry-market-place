@@ -90,7 +90,7 @@ export async function contactSellerAction(boutiqueId: string, productId: string 
     if (!b) throw new AppError("not_found");
     if (b.ownerId === u.id) throw new AppError("forbidden");
     const conv = await db.conversation.create({ data: { buyerId: u.id, boutiqueId, productId, subject, messages: { create: { senderId: u.id, body } } } });
-    await notify(b.ownerId, "NEW_MESSAGE", { subject }, `/fr/seller/messages/${conv.id}`);
+    await notify(b.ownerId, "NEW_MESSAGE", { subject }, `/seller/messages/${conv.id}`);
   }, "sent");
 }
 
@@ -106,7 +106,7 @@ export async function replyMessageAction(conversationId: string, _prev: ActionRe
     if (!body) throw new AppError("validation");
     await db.message.create({ data: { conversationId, senderId: u.id, body } });
     await db.conversation.update({ where: { id: conversationId }, data: { updatedAt: new Date() } });
-    await notify(isBuyer ? conv.boutique.ownerId : conv.buyerId, "NEW_MESSAGE", { subject: conv.subject }, isBuyer ? `/fr/seller/messages/${conv.id}` : `/fr/account/messages/${conv.id}`);
+    await notify(isBuyer ? conv.boutique.ownerId : conv.buyerId, "NEW_MESSAGE", { subject: conv.subject }, isBuyer ? `/seller/messages/${conv.id}` : `/account/messages/${conv.id}`);
     revalidatePath("/", "layout");
   });
 }
