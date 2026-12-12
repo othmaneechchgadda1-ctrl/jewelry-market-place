@@ -912,6 +912,7 @@ model SellerOrder {
   requests         OrderRequest[]
   invoice          Invoice?
   disputes         Dispute[]
+  payment          Payment?
 
   @@index([boutiqueId, status])
   @@index([boutiqueId, createdAt])
@@ -963,6 +964,8 @@ model Payment {
   id          String        @id @default(cuid())
   orderId     String
   order       Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  sellerOrderId String?     @unique // COD is collected per boutique shipment
+  sellerOrder SellerOrder?  @relation(fields: [sellerOrderId], references: [id], onDelete: Cascade)
   method      PaymentMethod
   status      PaymentStatus @default(PENDING)
   amount      Decimal       @db.Decimal(12, 2)

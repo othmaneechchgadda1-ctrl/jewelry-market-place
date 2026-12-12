@@ -28,7 +28,8 @@ export function tKey(locale: Locale, path: string, vars?: Record<string, string 
   return typeof value === "string" ? fmt(value, vars) : path;
 }
 
-const intlLocale: Record<Locale, string> = { fr: "fr-MA", en: "en-MA", ar: "ar-MA" };
+// Arabic uses French-style digit grouping (5 056) to avoid "5.056" being read as a decimal.
+const intlLocale: Record<Locale, string> = { fr: "fr-MA", en: "en-MA", ar: "fr-MA" };
 
 /** Prices are always MAD. Uses Latin digits in all locales for clarity. */
 export function formatPrice(amount: string | number | { toString(): string }, locale: Locale): string {
