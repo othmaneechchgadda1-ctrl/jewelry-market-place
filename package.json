@@ -17,7 +17,8 @@
     "jobs": "tsx --env-file-if-exists=.env --conditions=react-server src/server/jobs/run.ts",
     "test": "vitest run",
     "test:unit": "vitest run tests/unit",
-    "test:integration": "vitest run tests/integration"
+    "test:integration": "vitest run tests/integration",
+    "vercel-build": "prisma generate && prisma migrate deploy && if [ \"$SEED_DEMO\" = \"true\" ]; then tsx prisma/seed.ts; fi && next build"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1189.0",

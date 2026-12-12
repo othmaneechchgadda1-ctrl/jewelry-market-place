@@ -20,7 +20,21 @@ const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.
 const STORAGE = path.resolve(process.env.STORAGE_LOCAL_DIR ?? "./storage");
 const PASSWORD = "DemoPass2026";
 
+/** Writes to local disk in development, or to the S3-compatible buckets when STORAGE_DRIVER="s3". */
 async function put(zone: "public" | "private", key: string, data: Buffer) {
+  if (process.env.STORAGE_DRIVER === "s3") {
+    const { S3Client, PutObjectCommand } = await import("@aws-sdk/client-s3");
+    const e = process.env;
+    const client = new S3Client({
+      region: e.S3_REGION || "auto", endpoint: e.S3_ENDPOINT || undefined, forcePathStyle: !!e.S3_ENDPOINT,
+      credentials: e.S3_ACCESS_KEY_ID ? { accessKeyId: e.S3_ACCESS_KEY_ID, secretAccessKey: e.S3_SECRET_ACCESS_KEY ?? "" } : undefined,
+    });
+    const bucket = zone === "public" ? e.S3_BUCKET : e.S3_PRIVATE_BUCKET;
+    if (!bucket) throw new Error(`S3 bucket for ${zone} files is not configured`);
+    const type = key.endsWith(".pdf") ? "application/pdf" : key.endsWith(".png") ? "image/png" : "image/webp";
+    await client.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: data, ContentType: type }));
+    return key;
+  }
   const f = path.join(STORAGE, zone, key);
   await fs.mkdir(path.dirname(f), { recursive: true });
   await fs.writeFile(f, data);
@@ -180,6 +194,11 @@ const PRODUCTS: ProductDef[] = [
 const catKind = new Map<string, string>();
 
 async function main() {
+  // Safe to run on every deploy: never seeds a database that already has users.
+  if ((await db.user.count()) > 0) {
+    console.log("Database already has data; seed skipped.");
+    return;
+  }
   console.log("Seeding FICTIONAL development data…");
   await db.platformSetting.createMany({
     data: [
