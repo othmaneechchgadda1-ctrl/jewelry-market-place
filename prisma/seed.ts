@@ -331,6 +331,126 @@ async function main() {
     }
   }
 
+
+  // ───────── Fictional order history, reviews and analytics (for dashboards) ─────────
+  if ((await db.order.count()) === 0) {
+    let seed = 42;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+    const pick = <T,>(a: T[]) => a[Math.floor(rnd() * a.length)];
+    const DAY = 86400_000;
+    const products = await db.product.findMany({
+      where: { status: "PUBLISHED" },
+      include: { translations: true, images: { where: { isMain: true } }, metal: { include: { translations: true } }, boutique: true },
+    });
+    const COMMENTS = [
+      "Très beau bijou, conforme aux photos. (avis fictif de démonstration)",
+      "Finition soignée et livraison rapide. (avis fictif)",
+      "Bon accueil de la boutique, je recommande. (avis fictif)",
+      "Joli travail, un peu plus petit que prévu. (avis fictif)",
+      "Excellent rapport qualité-prix. (avis fictif)",
+      null,
+    ];
+    const CITIES = ["Casablanca", "Rabat", "Marrakech", "Fès", "Tanger", "Agadir"];
+    let invoiceN = 0;
+    const touched = new Set<string>();
+    for (let n = 0; n < 60; n++) {
+      const buyer = pick(buyers);
+      const daysAgo = Math.floor(rnd() * 180) + 1;
+      const createdAt = new Date(Date.now() - daysAgo * DAY - Math.floor(rnd() * 12) * 3600_000);
+      const roll = rnd();
+      const status = daysAgo < 3 ? (roll < 0.5 ? "PENDING" : "ACCEPTED") : daysAgo < 6 ? "SHIPPED" : roll < 0.82 ? "DELIVERED" : roll < 0.93 ? "CANCELLED" : "RETURNED";
+      const p = pick(products);
+      const qty = rnd() < 0.85 ? 1 : 2;
+      const unit = p.finalPrice;
+      const line = unit.mul(qty);
+      const fee = p.boutique.freeDeliveryThreshold && line.gte(p.boutique.freeDeliveryThreshold) ? 0 : Number(p.boutique.deliveryFee);
+      const total = line.add(fee);
+      const t = p.translations.find((x) => x.locale === "fr") ?? p.translations[0];
+      const city = pick(CITIES);
+      const ymd = createdAt.toISOString().slice(2, 10).replace(/-/g, "");
+      const delivered = status === "DELIVERED" || status === "RETURNED";
+      const deliveredAt = delivered ? new Date(createdAt.getTime() + (2 + Math.floor(rnd() * 4)) * DAY) : null;
+      const order = await db.order.create({
+        data: {
+          number: `DH-${ymd}-D${String(n).padStart(4, "0")}`, buyerId: buyer.id, status, paymentStatus: status === "DELIVERED" ? "PAID" : status === "CANCELLED" ? "CANCELLED" : status === "RETURNED" ? "REFUNDED" : "PENDING",
+          subtotal: line, deliveryTotal: fee, totalAmount: total, locale: buyer.preferredLocale,
+          contactName: buyer.name, contactPhone: buyer.phone ?? "+212600000000", contactEmail: buyer.email, addressLine1: "Adresse fictive de démonstration", city, createdAt,
+        },
+      });
+      const rate = 5;
+      const so = await db.sellerOrder.create({
+        data: {
+          orderId: order.id, boutiqueId: p.boutiqueId, status, subtotal: line, deliveryFee: fee, total, commissionRate: rate, createdAt,
+          expiresAt: new Date(createdAt.getTime() + 72 * 3600_000),
+          acceptedAt: status !== "PENDING" && status !== "CANCELLED" ? new Date(createdAt.getTime() + 3 * 3600_000) : null,
+          shippedAt: ["SHIPPED", "DELIVERED", "RETURNED"].includes(status) ? new Date(createdAt.getTime() + DAY) : null,
+          deliveredAt, cancelledAt: status === "CANCELLED" ? new Date(createdAt.getTime() + 5 * 3600_000) : null,
+          rejectionReason: status === "CANCELLED" ? "Rupture de stock (fictif)" : null,
+        },
+      });
+      const item = await db.orderItem.create({
+        data: {
+          orderId: order.id, sellerOrderId: so.id, productId: p.id, boutiqueId: p.boutiqueId, quantity: qty, unitPrice: unit, lineTotal: line,
+          titleSnapshot: t.title, metalSnapshot: p.metal.translations.find((x) => x.locale === "fr")?.name ?? p.metal.code, weightSnapshot: p.totalWeight,
+          imageSnapshot: p.images[0]?.storageKey ?? null, pricingSnapshot: p.pricingBreakdown ?? undefined,
+        },
+      });
+      await db.payment.create({ data: { orderId: order.id, sellerOrderId: so.id, method: "CASH_ON_DELIVERY", amount: total, status: status === "DELIVERED" ? "PAID" : status === "CANCELLED" ? "CANCELLED" : status === "RETURNED" ? "REFUNDED" : "PENDING", paidAt: status === "DELIVERED" ? deliveredAt : null } });
+      const steps: string[] = status === "CANCELLED" ? ["PENDING", "CANCELLED"] : ["PENDING", "ACCEPTED", "PREPARING", "SHIPPED", "DELIVERED", "RETURNED"].slice(0, ["PENDING", "ACCEPTED", "PREPARING", "SHIPPED", "DELIVERED", "RETURNED"].indexOf(status) + 1);
+      for (const [i, st] of steps.entries()) {
+        await db.orderStatusHistory.create({ data: { sellerOrderId: so.id, fromStatus: i ? (steps[i - 1] as never) : null, toStatus: st as never, createdAt: new Date(createdAt.getTime() + i * 10 * 3600_000) } });
+      }
+      if (["SHIPPED", "DELIVERED", "RETURNED"].includes(status)) {
+        await db.shipment.create({ data: { sellerOrderId: so.id, carrier: pick(["Amana", "CTM Messagerie", "Coursier boutique"]), trackingNumber: `DEMO${n}${Math.floor(rnd() * 1e6)}`, shippedAt: so.shippedAt, deliveredAt } });
+      }
+      if (status !== "PENDING" && status !== "CANCELLED") {
+        await db.inventoryReservation.create({ data: { productId: p.id, orderItemId: item.id, quantity: qty, status: status === "RETURNED" ? "RELEASED" : "CONSUMED", expiresAt: so.expiresAt, createdAt } });
+      }
+      if (status === "DELIVERED") {
+        await db.product.update({ where: { id: p.id }, data: { quantitySold: { increment: qty }, salesCount: { increment: qty } } });
+        await db.boutique.update({ where: { id: p.boutiqueId }, data: { salesCount: { increment: qty } } });
+        await db.platformCommission.create({ data: { sellerOrderId: so.id, ratePercent: rate, baseAmount: line, amount: line.mul(rate).div(100).toDecimalPlaces(2), createdAt: deliveredAt! } });
+        const tax = total.sub(total.div(1.2)).toDecimalPlaces(2);
+        await db.invoice.create({ data: { sellerOrderId: so.id, number: `F-DEMO-${String(++invoiceN).padStart(5, "0")}`, subtotal: total.sub(tax), taxRate: 20, taxAmount: tax, total, issuedAt: deliveredAt! } });
+        if (rnd() < 0.75) {
+          const rating = rnd() < 0.6 ? 5 : rnd() < 0.7 ? 4 : rnd() < 0.7 ? 3 : 2;
+          await db.review.create({
+            data: {
+              buyerId: buyer.id, boutiqueId: p.boutiqueId, productId: p.id, orderItemId: item.id, rating, comment: pick(COMMENTS), createdAt: new Date(deliveredAt!.getTime() + 2 * DAY),
+              sellerResponse: rnd() < 0.3 ? "Merci pour votre confiance ! (réponse fictive)" : null,
+            },
+          });
+        }
+      }
+      if (status === "RETURNED") {
+        await db.orderRequest.create({ data: { sellerOrderId: so.id, buyerId: buyer.id, type: "RETURN", reason: "Taille non adaptée (fictif)", status: "COMPLETED", response: "Retour accepté", resolvedAt: deliveredAt, createdAt: deliveredAt! } });
+      }
+      touched.add(p.boutiqueId);
+      await db.analyticsEvent.create({ data: { type: "PURCHASE", productId: p.id, boutiqueId: p.boutiqueId, userId: buyer.id, createdAt } });
+    }
+    // Views / clicks / add-to-cart / searches spread over 180 days
+    const events: { type: "PRODUCT_VIEW" | "PRODUCT_CLICK" | "ADD_TO_CART"; productId: string; boutiqueId: string; createdAt: Date }[] = [];
+    for (const p of products) {
+      const views = 40 + Math.floor(rnd() * 260);
+      for (let v = 0; v < views; v++) {
+        const createdAt = new Date(Date.now() - Math.floor(rnd() * 180) * DAY);
+        events.push({ type: "PRODUCT_VIEW", productId: p.id, boutiqueId: p.boutiqueId, createdAt });
+        if (rnd() < 0.35) events.push({ type: "PRODUCT_CLICK", productId: p.id, boutiqueId: p.boutiqueId, createdAt });
+        if (rnd() < 0.06) events.push({ type: "ADD_TO_CART", productId: p.id, boutiqueId: p.boutiqueId, createdAt });
+      }
+      await db.product.update({ where: { id: p.id }, data: { viewCount: views } });
+    }
+    for (let i = 0; i < events.length; i += 1000) await db.analyticsEvent.createMany({ data: events.slice(i, i + 1000) });
+    const QUERIES = ["bague or", "alliance", "collier", "diamant", "boucles d'oreilles", "bracelet argent", "خاتم ذهب", "gold ring", "parure mariage", "émeraude"];
+    await db.analyticsEvent.createMany({ data: Array.from({ length: 400 }, () => ({ type: "SEARCH" as const, query: pick(QUERIES), createdAt: new Date(Date.now() - Math.floor(rnd() * 90) * DAY) })) });
+    // Rating caches (marketplace only; no Google score is ever invented)
+    for (const boutiqueId of touched) {
+      const agg = await db.review.aggregate({ where: { boutiqueId, status: "PUBLISHED" }, _avg: { rating: true }, _count: true });
+      const avg = agg._avg.rating !== null ? Number(agg._avg.rating.toFixed(2)) : null;
+      await db.boutique.update({ where: { id: boutiqueId }, data: { marketplaceRating: avg, marketplaceReviewCount: agg._count, combinedRating: avg } });
+    }
+  }
+
   // Homepage featured placements (non-sponsored editorial picks)
   if ((await db.featuredPlacement.count()) === 0) {
     const feats = await db.product.findMany({ where: { isFeatured: true, status: "PUBLISHED" }, take: 8 });

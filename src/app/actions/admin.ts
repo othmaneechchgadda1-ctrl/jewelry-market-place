@@ -31,3 +31,11 @@ export async function decideBoutiqueAction(boutiqueId: string, _p: ActionResult 
     refresh();
   });
 }
+
+export async function moderateReviewAction(reviewId: string, status: "PUBLISHED" | "HIDDEN", _p: ActionResult | null, fd: FormData): Promise<ActionResult> {
+  return run(async () => {
+    const { moderateReview } = await import("@/server/services/reviews");
+    await moderateReview(await admin(), reviewId, status, String(fd.get("note") ?? ""));
+    refresh();
+  });
+}
