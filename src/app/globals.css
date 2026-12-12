@@ -1,0 +1,125 @@
+@import "tailwindcss";
+
+@theme {
+  --color-ivory: #faf7f2;
+  --color-cream: #fffdf9;
+  --color-sand: #efe7da;
+  --color-beige: #e4d8c4;
+  --color-champagne: #c6a66b;
+  --color-champagne-dark: #9c7c42;
+  --color-champagne-light: #e9dbb9;
+  --color-charcoal: #2a2826;
+  --color-ink: #4a4643;
+  --color-muted: #7d7670;
+  --color-success: #3f7a5a;
+  --color-danger: #a8443b;
+  --color-warning: #a7741f;
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-cormorant), Georgia, serif;
+  --font-arabic: var(--font-naskh), "Noto Naskh Arabic", Tahoma, sans-serif;
+
+  --radius-card: 1.1rem;
+  --shadow-soft: 0 1px 2px rgb(42 40 38 / 0.04), 0 8px 24px -12px rgb(42 40 38 / 0.12);
+  --shadow-lift: 0 2px 4px rgb(42 40 38 / 0.05), 0 18px 40px -18px rgb(42 40 38 / 0.25);
+}
+
+@layer base {
+  html {
+    background: var(--color-ivory);
+    color: var(--color-charcoal);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    font-family: var(--font-sans);
+  }
+  html[lang="ar"] body {
+    font-family: var(--font-arabic);
+    line-height: 1.75;
+  }
+  html[lang="ar"] .font-display {
+    font-family: var(--font-arabic);
+    font-weight: 600;
+    letter-spacing: 0;
+  }
+  ::selection {
+    background: var(--color-champagne-light);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-champagne-dark);
+    outline-offset: 2px;
+  }
+  input, select, textarea {
+    font: inherit;
+  }
+  /* Numbers & prices stay left-to-right inside RTL text */
+  .ltr-nums {
+    direction: ltr;
+    unicode-bidi: isolate;
+  }
+}
+
+@utility container-page {
+  @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8;
+}
+@utility eyebrow {
+  @apply text-xs font-medium tracking-[0.2em] uppercase text-champagne-dark;
+}
+html[lang="ar"] .eyebrow {
+  letter-spacing: 0;
+}
+@utility card {
+  @apply rounded-[var(--radius-card)] bg-cream border border-sand shadow-[var(--shadow-soft)];
+}
+@utility input {
+  @apply block w-full rounded-lg border border-beige bg-cream px-3.5 py-2.5 text-sm text-charcoal placeholder:text-muted/70 transition focus:border-champagne focus:ring-2 focus:ring-champagne-light focus:outline-none disabled:opacity-60;
+}
+@utility label {
+  @apply mb-1.5 block text-sm font-medium text-ink;
+}
+@utility btn {
+  @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-2.5 text-sm font-medium transition disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer select-none;
+}
+@utility btn-primary {
+  @apply btn bg-charcoal text-cream hover:bg-ink;
+}
+@utility btn-gold {
+  @apply btn bg-champagne text-charcoal hover:bg-champagne-dark hover:text-cream;
+}
+@utility btn-outline {
+  @apply btn border border-charcoal/20 bg-transparent text-charcoal hover:border-charcoal hover:bg-cream;
+}
+@utility btn-ghost {
+  @apply btn px-3 text-ink hover:bg-sand;
+}
+@utility btn-danger {
+  @apply btn bg-danger text-cream hover:opacity-90;
+}
+@utility btn-sm {
+  @apply px-3.5 py-1.5 text-xs;
+}
+@utility link {
+  @apply text-champagne-dark underline-offset-4 hover:underline;
+}
+@layer components {
+  .table {
+    width: 100%;
+    font-size: 0.875rem;
+  }
+  .table th {
+    border-bottom: 1px solid var(--color-sand);
+    padding: 0.625rem 0.75rem;
+    text-align: start;
+    font-size: 0.75rem;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: var(--color-muted);
+  }
+  .table td {
+    border-bottom: 1px solid color-mix(in oklab, var(--color-sand) 70%, transparent);
+    padding: 0.75rem;
+    vertical-align: middle;
+  }
+}

@@ -1,0 +1,1251 @@
+// Moroccan Jewelry Marketplace — PostgreSQL schema
+// Monetary values: Decimal(12,2) MAD. Weights: Decimal(10,3) grams. Never floats.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────────────────────── Enums ─────────────────────────────
+
+enum Role {
+  BUYER
+  SELLER
+  ADMIN
+}
+
+enum AccountStatus {
+  ACTIVE
+  SUSPENDED
+  DELETED
+}
+
+enum Locale {
+  fr
+  en
+  ar
+}
+
+enum AuthTokenType {
+  EMAIL_VERIFICATION
+  PASSWORD_RESET
+}
+
+enum BoutiqueStatus {
+  DRAFT // seller is filling the application
+  PENDING_VERIFICATION
+  INFO_REQUESTED
+  APPROVED
+  REJECTED
+  SUSPENDED
+}
+
+enum DocumentType {
+  STORE_LICENCE
+  BUSINESS_AUTHORIZATION
+  IDENTITY_DOCUMENT
+  TRADE_REGISTER
+  OTHER
+}
+
+enum DocumentStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+}
+
+enum VerificationDecision {
+  SUBMITTED
+  APPROVED
+  REJECTED
+  INFO_REQUESTED
+  SUSPENDED
+  REINSTATED
+}
+
+enum MarginMethod {
+  FIXED_PER_GRAM
+  FIXED_PER_PRODUCT
+  WEIGHT_TRANCHES
+  PERCENTAGE
+  ADVANCED
+}
+
+enum MarginSource {
+  RULE // uses a boutique PricingRule
+  CUSTOM // product-specific margin config
+}
+
+enum PriceRounding {
+  CENTIME // 0.01 MAD
+  DIRHAM // 1 MAD
+  TEN_DIRHAMS // 10 MAD
+}
+
+enum ProductStatus {
+  DRAFT
+  PENDING_REVIEW
+  PUBLISHED
+  REJECTED
+  ARCHIVED
+  REMOVED // removed by moderation
+}
+
+enum StockStatus {
+  IN_STOCK
+  OUT_OF_STOCK
+}
+
+enum OrderStatus {
+  PENDING
+  ACCEPTED
+  PREPARING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  RETURNED
+  REFUNDED
+  PARTIALLY_FULFILLED // aggregate status when boutiques differ
+}
+
+enum FulfillmentStatus {
+  PENDING
+  ACCEPTED
+  PREPARING
+  SHIPPED
+  DELIVERED
+  CANCELLED
+  RETURNED
+  REFUNDED
+}
+
+enum PaymentMethod {
+  CASH_ON_DELIVERY
+  ONLINE_CARD // prepared, not active
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+  CANCELLED
+}
+
+enum ReservationStatus {
+  ACTIVE
+  CONSUMED
+  RELEASED
+}
+
+enum InventoryAdjustmentType {
+  MANUAL
+  RESERVE
+  RELEASE
+  SALE
+  RESTOCK
+  INITIAL
+}
+
+enum OrderRequestType {
+  CANCELLATION
+  RETURN
+}
+
+enum OrderRequestStatus {
+  OPEN
+  APPROVED
+  REJECTED
+  COMPLETED
+}
+
+enum DisputeStatus {
+  OPEN
+  IN_REVIEW
+  RESOLVED
+  CLOSED
+}
+
+enum ReviewStatus {
+  PUBLISHED
+  PENDING
+  HIDDEN
+}
+
+enum ReportStatus {
+  OPEN
+  ACTIONED
+  DISMISSED
+}
+
+enum CommissionStatus {
+  ACCRUED
+  SETTLED
+  REVERSED
+}
+
+enum PayoutStatus {
+  PENDING
+  PAID
+  CANCELLED
+}
+
+enum PlacementType {
+  PRODUCT
+  BOUTIQUE
+}
+
+enum AnalyticsEventType {
+  PRODUCT_VIEW
+  PRODUCT_CLICK
+  ADD_TO_CART
+  BOUTIQUE_VIEW
+  SEARCH
+  CHECKOUT_START
+  PURCHASE
+}
+
+enum DataRequestType {
+  ACCESS
+  DELETION
+}
+
+enum DataRequestStatus {
+  OPEN
+  COMPLETED
+  REJECTED
+}
+
+enum EmailStatus {
+  QUEUED
+  SENT
+  LOGGED // development provider: not actually sent
+  FAILED
+}
+
+// ───────────────────────────── Identity ─────────────────────────────
+
+model User {
+  id              String        @id @default(cuid())
+  name            String
+  email           String        @unique
+  phone           String?
+  passwordHash    String
+  role            Role          @default(BUYER)
+  status          AccountStatus @default(ACTIVE)
+  preferredLocale Locale        @default(fr)
+  emailVerifiedAt DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  sessions        Session[]
+  authTokens      AuthToken[]
+  addresses       Address[]
+  boutique        Boutique?     @relation("BoutiqueOwner")
+  orders          Order[]
+  reviews         Review[]
+  favorites       Favorite[]
+  follows         BoutiqueFollower[]
+  cart            Cart?
+  notifications   Notification[]
+  searchHistory   SearchHistory[]
+  auditLogs       AuditLog[]    @relation("AuditActor")
+  conversations   Conversation[]
+  messages        Message[]
+  orderRequests   OrderRequest[]
+  disputes        Dispute[]     @relation("DisputeOpener")
+  disputeMessages DisputeMessage[]
+  reports         ProductReport[]
+  dataRequests    DataRequest[]
+  verificationReviews VerificationReview[]
+
+  @@index([role])
+  @@index([createdAt])
+}
+
+model Session {
+  id         String   @id // SHA-256 hash of the session token; raw token only in cookie
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+  ip         String?
+  userAgent  String?
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model AuthToken {
+  id        String        @id @default(cuid())
+  userId    String
+  user      User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      AuthTokenType
+  tokenHash String        @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime      @default(now())
+
+  @@index([userId, type])
+}
+
+model RateLimitBucket {
+  key         String   @id
+  count       Int
+  windowStart DateTime
+}
+
+model Address {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  label        String?
+  fullName     String
+  phone        String
+  line1        String
+  line2        String?
+  city         String
+  postalCode   String?
+  instructions String?
+  isDefault    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  @@index([userId])
+}
+
+// ───────────────────────────── Boutiques & verification ─────────────────────────────
+
+model Boutique {
+  id                    String         @id @default(cuid())
+  ownerId               String         @unique
+  owner                 User           @relation("BoutiqueOwner", fields: [ownerId], references: [id])
+  name                  String
+  slug                  String         @unique
+  description           String?
+  city                  String
+  address               String
+  phone                 String
+  email                 String?
+  logoKey               String?
+  coverKey              String?
+  legalName             String?
+  businessRegistration  String? // e.g. RC / ICE / patente number (where applicable)
+  taxIdentifier         String?
+  status                BoutiqueStatus @default(DRAFT)
+  submittedAt           DateTime?
+  verifiedAt            DateTime?
+  suspendedReason       String?
+  priceRounding         PriceRounding  @default(DIRHAM)
+  deliveryFee           Decimal        @default(0) @db.Decimal(12, 2)
+  freeDeliveryThreshold Decimal?       @db.Decimal(12, 2)
+  codEnabled            Boolean        @default(true)
+  isFeatured            Boolean        @default(false)
+  subscriptionPlanId    String?
+  subscriptionPlan      SubscriptionPlan? @relation(fields: [subscriptionPlanId], references: [id])
+
+  // Rating cache (recomputed by rating service)
+  marketplaceRating     Decimal?       @db.Decimal(3, 2)
+  marketplaceReviewCount Int           @default(0)
+  combinedRating        Decimal?       @db.Decimal(3, 2)
+  followerCount         Int            @default(0)
+  publishedProductCount Int            @default(0)
+  salesCount            Int            @default(0)
+
+  createdAt             DateTime       @default(now())
+  updatedAt             DateTime       @updatedAt
+
+  documents             VerificationDocument[]
+  verificationReviews   VerificationReview[]
+  metalPrices           BoutiqueMetalPrice[]
+  metalPriceUpdates     MetalPriceUpdate[]
+  pricingRules          PricingRule[]
+  products              Product[]
+  sellerOrders          SellerOrder[]
+  orderItems            OrderItem[]
+  reviews               Review[]
+  googleRating          GoogleRating?
+  followers             BoutiqueFollower[]
+  priceHistory          PriceHistory[]
+  conversations         Conversation[]
+  payouts               SellerPayout[]
+  commissionRules       CommissionRule[]
+  placements            FeaturedPlacement[]
+  translations          BoutiqueTranslation[]
+
+  @@index([status])
+  @@index([city])
+  @@index([combinedRating])
+  @@index([createdAt])
+}
+
+model BoutiqueTranslation {
+  boutiqueId  String
+  boutique    Boutique @relation(fields: [boutiqueId], references: [id], onDelete: Cascade)
+  locale      Locale
+  description String
+  isMachine   Boolean  @default(false)
+
+  @@id([boutiqueId, locale])
+}
+
+model VerificationDocument {
+  id           String         @id @default(cuid())
+  boutiqueId   String
+  boutique     Boutique       @relation(fields: [boutiqueId], references: [id], onDelete: Cascade)
+  type         DocumentType
+  storageKey   String // private storage reference — never public
+  originalName String
+  mimeType     String
+  sizeBytes    Int
+  sha256       String
+  status       DocumentStatus @default(PENDING)
+  reviewNotes  String?
+  reviewedById String?
+  reviewedAt   DateTime?
+  createdAt    DateTime       @default(now())
+
+  @@index([boutiqueId])
+}
+
+model VerificationReview {
+  id         String               @id @default(cuid())
+  boutiqueId String
+  boutique   Boutique             @relation(fields: [boutiqueId], references: [id], onDelete: Cascade)
+  actorId    String
+  actor      User                 @relation(fields: [actorId], references: [id])
+  decision   VerificationDecision
+  reason     String?
+  fromStatus BoutiqueStatus
+  toStatus   BoutiqueStatus
+  createdAt  DateTime             @default(now())
+
+  @@index([boutiqueId, createdAt])
+}
+
+// ───────────────────────────── Metals & pricing ─────────────────────────────
+
+model Metal {
+  id           String   @id @default(cuid())
+  code         String   @unique // GOLD_18K, SILVER_925, PLATINUM_950, GOLD_PLATED
+  isGold       Boolean  @default(false) // true only for solid gold purities
+  purity       String? // "18K", "925", ...
+  isActive     Boolean  @default(true)
+  position     Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  translations MetalTranslation[]
+  prices       BoutiqueMetalPrice[]
+  products     Product[]
+  priceUpdates MetalPriceUpdate[]
+}
+
+model MetalTranslation {
+  metalId String
+  metal   Metal  @relation(fields: [metalId], references: [id], onDelete: Cascade)
+  locale  Locale
+  name    String
+
+  @@id([metalId, locale])
+}
+
+model BoutiqueMetalPrice {
+  id          String   @id @default(cuid())
+  boutiqueId  String
+  boutique    Boutique @relation(fields: [boutiqueId], references: [id], onDelete: Cascade)
+  metalId     String
+  metal       Metal    @relation(fields: [metalId], references: [id])
+  pricePerGram Decimal @db.Decimal(12, 2)
+  currency    String   @default("MAD")
+  updatedAt   DateTime @updatedAt
+  createdAt   DateTime @default(now())
+
+  @@unique([boutiqueId, metalId])
+}
+
+model MetalPriceUpdate {
+  id              String   @id @default(cuid())
+  boutiqueId      String
+  boutique        Boutique @relation(fields: [boutiqueId], references: [id], onDelete: Cascade)
+  metalId         String
+  metal           Metal    @relation(fields: [metalId], references: [id])
+  previousPrice   Decimal? @db.Decimal(12, 2)
+  newPrice        Decimal  @db.Decimal(12, 2)
+  affectedCount   Int
+  skippedOverride Int      @default(0)
+  actorId         String
+  createdAt       DateTime @default(now())
+
+  priceHistory    PriceHistory[]
+
+  @@index([boutiqueId, createdAt])
+}
+
+model PricingRule {
+  id         String       @id @default(cuid())
+  boutiqueId String
+  boutique   Boutique     @relation(fields: [boutiqueId], references: [id], onDelete: Cascade)
+  name       String
+  method     MarginMethod
+  config     Json // validated by zod schema for the method
+  isActive   Boolean      @default(true)
+  isDefault  Boolean      @default(false)
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
+  products   Product[]
+
+  @@index([boutiqueId])
+}
+
+model PriceHistory {
+  id                 String            @id @default(cuid())
+  boutiqueId         String
+  boutique           Boutique          @relation(fields: [boutiqueId], references: [id], onDelete: Cascade)
+  productId          String?
+  product            Product?          @relation(fields: [productId], references: [id], onDelete: SetNull)
+  metalPriceUpdateId String?
+  metalPriceUpdate   MetalPriceUpdate? @relation(fields: [metalPriceUpdateId], references: [id])
+  previousPrice      Decimal?          @db.Decimal(12, 2)
+  newPrice           Decimal           @db.Decimal(12, 2)
+  reason             String // METAL_PRICE_UPDATE | PRODUCT_EDIT | RULE_CHANGE | OVERRIDE
+  actorId            String?
+  createdAt          DateTime          @default(now())
+
+  @@index([boutiqueId, createdAt])
+  @@index([productId, createdAt])
+}
+
+// ───────────────────────────── Catalogue ─────────────────────────────
+
+model Category {
+  id           String     @id @default(cuid())
+  parentId     String?
+  parent       Category?  @relation("CategoryTree", fields: [parentId], references: [id])
+  children     Category[] @relation("CategoryTree")
+  slug         String     @unique // canonical (English) slug
+  imageKey     String?
+  isActive     Boolean    @default(true)
+  position     Int        @default(0)
+  createdAt    DateTime   @default(now())
+
+  translations CategoryTranslation[]
+  products     Product[]
+  commissionRules CommissionRule[]
+
+  @@index([parentId])
+}
+
+model CategoryTranslation {
+  categoryId  String
+  category    Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  locale      Locale
+  name        String
+  slug        String // localized URL slug, e.g. fr "bagues"
+  description String?
+
+  @@id([categoryId, locale])
+  @@unique([locale, slug])
+}
+
+model Collection {
+  id           String   @id @default(cuid())
+  slug         String   @unique
+  isActive     Boolean  @default(true)
+  position     Int      @default(0)
+  imageKey     String?
+
+  translations CollectionTranslation[]
+  products     ProductCollection[]
+}
+
+model CollectionTranslation {
+  collectionId String
+  collection   Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  locale       Locale
+  name         String
+  description  String?
+
+  @@id([collectionId, locale])
+}
+
+model ProductCollection {
+  productId    String
+  product      Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
+  collectionId String
+  collection   Collection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+
+  @@id([productId, collectionId])
+  @@index([collectionId])
+}
+
+model StoneType {
+  id           String   @id @default(cuid())
+  code         String   @unique // DIAMOND, ZIRCON, EMERALD...
+  isActive     Boolean  @default(true)
+  translations StoneTypeTranslation[]
+  stones       ProductStone[]
+}
+
+model StoneTypeTranslation {
+  stoneTypeId String
+  stoneType   StoneType @relation(fields: [stoneTypeId], references: [id], onDelete: Cascade)
+  locale      Locale
+  name        String
+
+  @@id([stoneTypeId, locale])
+}
+
+model Product {
+  id                String        @id @default(cuid())
+  boutiqueId        String
+  boutique          Boutique      @relation(fields: [boutiqueId], references: [id], onDelete: Cascade)
+  categoryId        String
+  category          Category      @relation(fields: [categoryId], references: [id])
+  metalId           String
+  metal             Metal         @relation(fields: [metalId], references: [id])
+  slug              String        @unique
+  sku               String?
+  sourceLocale      Locale        @default(fr)
+
+  // Weights (grams)
+  totalWeight       Decimal       @db.Decimal(10, 3)
+  pricingWeight     Decimal       @db.Decimal(10, 3) // metal weight used for pricing
+
+  // PRIVATE pricing inputs — never sent to public clients
+  middlemanPerGram  Decimal       @default(0) @db.Decimal(12, 2)
+  otherCharges      Decimal       @default(0) @db.Decimal(12, 2)
+  marginSource      MarginSource  @default(RULE)
+  pricingRuleId     String?
+  pricingRule       PricingRule?  @relation(fields: [pricingRuleId], references: [id], onDelete: SetNull)
+  marginMethod      MarginMethod?
+  marginConfig      Json?
+  priceOverride     Decimal?      @db.Decimal(12, 2) // manual fixed price
+  pricingBreakdown  Json? // last computed breakdown (private)
+
+  // Public price
+  finalPrice        Decimal       @db.Decimal(12, 2)
+  priceCalculatedAt DateTime      @default(now())
+
+  // Inventory
+  quantityAvailable Int           @default(1) // on-hand stock, includes reserved units
+  quantityReserved  Int           @default(0)
+  quantitySold      Int           @default(0)
+  lowStockThreshold Int           @default(1)
+  stockStatus       StockStatus   @default(IN_STOCK)
+
+  status            ProductStatus @default(DRAFT)
+  moderationNote    String?
+  videoUrl          String?
+  specs             Json? // [{key, value}]
+  searchText        String        @default("") // denormalized multilingual search document
+
+  viewCount         Int           @default(0)
+  salesCount        Int           @default(0)
+  isFeatured        Boolean       @default(false)
+  publishedAt       DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  translations      ProductTranslation[]
+  images            ProductImage[]
+  stones            ProductStone[]
+  collections       ProductCollection[]
+  favorites         Favorite[]
+  cartItems         CartItem[]
+  orderItems        OrderItem[]
+  reviews           Review[]
+  priceHistory      PriceHistory[]
+  reservations      InventoryReservation[]
+  adjustments       InventoryAdjustment[]
+  reports           ProductReport[]
+  placements        FeaturedPlacement[]
+  conversations     Conversation[]
+
+  @@index([boutiqueId, status])
+  @@index([status, publishedAt])
+  @@index([categoryId, status])
+  @@index([metalId, status])
+  @@index([finalPrice])
+  @@index([pricingWeight])
+  @@index([salesCount])
+  @@index([viewCount])
+}
+
+model ProductTranslation {
+  productId   String
+  product     Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+  locale      Locale
+  title       String
+  description String
+  isMachine   Boolean @default(false) // machine-translated, editable by seller
+
+  @@id([productId, locale])
+}
+
+model ProductImage {
+  id         String   @id @default(cuid())
+  productId  String
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  storageKey String
+  width      Int?
+  height     Int?
+  position   Int      @default(0)
+  isMain     Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  @@index([productId, position])
+}
+
+model ProductStone {
+  id            String    @id @default(cuid())
+  productId     String
+  product       Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  stoneTypeId   String
+  stoneType     StoneType @relation(fields: [stoneTypeId], references: [id])
+  quantity      Int
+  caratWeight   Decimal?  @db.Decimal(8, 3)
+  certification String?
+  unitValue     Decimal   @default(0) @db.Decimal(12, 2) // PRIVATE internal valuation per stone
+
+  @@index([productId])
+  @@index([stoneTypeId])
+}
+
+model ProductReport {
+  id         String       @id @default(cuid())
+  productId  String
+  product    Product      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  reporterId String?
+  reporter   User?        @relation(fields: [reporterId], references: [id])
+  reason     String
+  status     ReportStatus @default(OPEN)
+  resolution String?
+  createdAt  DateTime     @default(now())
+
+  @@index([status])
+}
+
+// ───────────────────────────── Engagement ─────────────────────────────
+
+model Favorite {
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@id([userId, productId])
+}
+
+model BoutiqueFollower {
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  boutiqueId String
+  boutique   Boutique @relation(fields: [boutiqueId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@id([userId, boutiqueId])
+}
+
+model SearchHistory {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  query     String
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model Conversation {
+  id         String    @id @default(cuid())
+  buyerId    String
+  buyer      User      @relation(fields: [buyerId], references: [id], onDelete: Cascade)
+  boutiqueId String
+  boutique   Boutique  @relation(fields: [boutiqueId], references: [id], onDelete: Cascade)
+  productId  String?
+  product    Product?  @relation(fields: [productId], references: [id], onDelete: SetNull)
+  subject    String
+  updatedAt  DateTime  @updatedAt
+  createdAt  DateTime  @default(now())
+  messages   Message[]
+
+  @@index([buyerId])
+  @@index([boutiqueId])
+}
+
+model Message {
+  id             String       @id @default(cuid())
+  conversationId String
+  conversation   Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  senderId       String
+  sender         User         @relation(fields: [senderId], references: [id])
+  body           String
+  readAt         DateTime?
+  createdAt      DateTime     @default(now())
+
+  @@index([conversationId, createdAt])
+}
+
+// ───────────────────────────── Cart & inventory ─────────────────────────────
+
+model Cart {
+  id         String     @id @default(cuid())
+  userId     String?    @unique
+  user       User?      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  guestToken String?    @unique // hashed guest cart token
+  updatedAt  DateTime   @updatedAt
+  createdAt  DateTime   @default(now())
+  items      CartItem[]
+}
+
+model CartItem {
+  id            String   @id @default(cuid())
+  cartId        String
+  cart          Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  productId     String
+  product       Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  quantity      Int
+  priceAtAdd    Decimal  @db.Decimal(12, 2) // price the buyer saw; used to detect changes
+  createdAt     DateTime @default(now())
+
+  @@unique([cartId, productId])
+}
+
+model InventoryReservation {
+  id          String            @id @default(cuid())
+  productId   String
+  product     Product           @relation(fields: [productId], references: [id], onDelete: Cascade)
+  orderItemId String?           @unique
+  orderItem   OrderItem?        @relation(fields: [orderItemId], references: [id])
+  quantity    Int
+  status      ReservationStatus @default(ACTIVE)
+  expiresAt   DateTime
+  createdAt   DateTime          @default(now())
+
+  @@index([status, expiresAt])
+}
+
+model InventoryAdjustment {
+  id        String                  @id @default(cuid())
+  productId String
+  product   Product                 @relation(fields: [productId], references: [id], onDelete: Cascade)
+  type      InventoryAdjustmentType
+  delta     Int // change of quantityAvailable
+  reservedDelta Int                 @default(0)
+  reason    String?
+  actorId   String?
+  createdAt DateTime                @default(now())
+
+  @@index([productId, createdAt])
+}
+
+// ───────────────────────────── Orders ─────────────────────────────
+
+model Order {
+  id              String        @id @default(cuid())
+  number          String        @unique // human readable, e.g. MJ-20261212-ABC123
+  buyerId         String
+  buyer           User          @relation(fields: [buyerId], references: [id])
+  status          OrderStatus   @default(PENDING)
+  paymentStatus   PaymentStatus @default(PENDING)
+  paymentMethod   PaymentMethod @default(CASH_ON_DELIVERY)
+  subtotal        Decimal       @db.Decimal(12, 2)
+  deliveryTotal   Decimal       @db.Decimal(12, 2)
+  totalAmount     Decimal       @db.Decimal(12, 2)
+  currency        String        @default("MAD")
+  locale          Locale        @default(fr)
+
+  // Delivery snapshot
+  contactName     String
+  contactPhone    String
+  contactEmail    String
+  addressLine1    String
+  addressLine2    String?
+  city            String
+  postalCode      String?
+  instructions    String?
+
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  sellerOrders    SellerOrder[]
+  items           OrderItem[]
+  payments        Payment[]
+  disputes        Dispute[]
+
+  @@index([buyerId, createdAt])
+  @@index([status])
+  @@index([createdAt])
+}
+
+model SellerOrder {
+  id               String            @id @default(cuid())
+  orderId          String
+  order            Order             @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  boutiqueId       String
+  boutique         Boutique          @relation(fields: [boutiqueId], references: [id])
+  status           FulfillmentStatus @default(PENDING)
+  subtotal         Decimal           @db.Decimal(12, 2)
+  deliveryFee      Decimal           @db.Decimal(12, 2)
+  total            Decimal           @db.Decimal(12, 2)
+  commissionRate   Decimal           @default(0) @db.Decimal(5, 2) // percent snapshot
+  rejectionReason  String?
+  sellerNote       String?
+  acceptedAt       DateTime?
+  shippedAt        DateTime?
+  deliveredAt      DateTime?
+  cancelledAt      DateTime?
+  expiresAt        DateTime // pending orders auto-cancel and release stock after this
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  items            OrderItem[]
+  history          OrderStatusHistory[]
+  shipment         Shipment?
+  commission       PlatformCommission?
+  requests         OrderRequest[]
+  invoice          Invoice?
+  disputes         Dispute[]
+
+  @@index([boutiqueId, status])
+  @@index([boutiqueId, createdAt])
+  @@index([status, expiresAt])
+}
+
+model OrderItem {
+  id              String       @id @default(cuid())
+  orderId         String
+  order           Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  sellerOrderId   String
+  sellerOrder     SellerOrder  @relation(fields: [sellerOrderId], references: [id], onDelete: Cascade)
+  productId       String?
+  product         Product?     @relation(fields: [productId], references: [id], onDelete: SetNull)
+  boutiqueId      String
+  boutique        Boutique     @relation(fields: [boutiqueId], references: [id])
+  quantity        Int
+  unitPrice       Decimal      @db.Decimal(12, 2) // agreed price — never recalculated
+  lineTotal       Decimal      @db.Decimal(12, 2)
+  // Snapshots so history survives product edits
+  titleSnapshot   String
+  metalSnapshot   String
+  weightSnapshot  Decimal      @db.Decimal(10, 3)
+  imageSnapshot   String?
+  pricingSnapshot Json? // PRIVATE breakdown at order time (seller/admin only)
+
+  review          Review?
+  reservation     InventoryReservation?
+
+  @@index([orderId])
+  @@index([productId])
+  @@index([boutiqueId])
+}
+
+model OrderStatusHistory {
+  id            String             @id @default(cuid())
+  sellerOrderId String
+  sellerOrder   SellerOrder        @relation(fields: [sellerOrderId], references: [id], onDelete: Cascade)
+  fromStatus    FulfillmentStatus?
+  toStatus      FulfillmentStatus
+  actorId       String?
+  note          String?
+  createdAt     DateTime           @default(now())
+
+  @@index([sellerOrderId, createdAt])
+}
+
+model Payment {
+  id          String        @id @default(cuid())
+  orderId     String
+  order       Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  method      PaymentMethod
+  status      PaymentStatus @default(PENDING)
+  amount      Decimal       @db.Decimal(12, 2)
+  provider    String        @default("cod")
+  providerRef String?
+  paidAt      DateTime?
+  createdAt   DateTime      @default(now())
+
+  @@index([orderId])
+}
+
+model Shipment {
+  id             String      @id @default(cuid())
+  sellerOrderId  String      @unique
+  sellerOrder    SellerOrder @relation(fields: [sellerOrderId], references: [id], onDelete: Cascade)
+  carrier        String
+  trackingNumber String?
+  trackingUrl    String?
+  shippedAt      DateTime?
+  deliveredAt    DateTime?
+  createdAt      DateTime    @default(now())
+}
+
+model OrderRequest {
+  id            String             @id @default(cuid())
+  sellerOrderId String
+  sellerOrder   SellerOrder        @relation(fields: [sellerOrderId], references: [id], onDelete: Cascade)
+  buyerId       String
+  buyer         User               @relation(fields: [buyerId], references: [id])
+  type          OrderRequestType
+  reason        String
+  status        OrderRequestStatus @default(OPEN)
+  response      String?
+  createdAt     DateTime           @default(now())
+  resolvedAt    DateTime?
+
+  @@index([sellerOrderId])
+  @@index([status])
+}
+
+model Dispute {
+  id            String          @id @default(cuid())
+  orderId       String
+  order         Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  sellerOrderId String?
+  sellerOrder   SellerOrder?    @relation(fields: [sellerOrderId], references: [id])
+  openedById    String
+  openedBy      User            @relation("DisputeOpener", fields: [openedById], references: [id])
+  subject       String
+  status        DisputeStatus   @default(OPEN)
+  resolution    String?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  messages      DisputeMessage[]
+
+  @@index([status])
+}
+
+model DisputeMessage {
+  id        String   @id @default(cuid())
+  disputeId String
+  dispute   Dispute  @relation(fields: [disputeId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User     @relation(fields: [authorId], references: [id])
+  body      String
+  createdAt DateTime @default(now())
+
+  @@index([disputeId, createdAt])
+}
+
+model Invoice {
+  id            String      @id @default(cuid())
+  sellerOrderId String      @unique
+  sellerOrder   SellerOrder @relation(fields: [sellerOrderId], references: [id], onDelete: Cascade)
+  number        String      @unique
+  subtotal      Decimal     @db.Decimal(12, 2)
+  taxRate       Decimal     @db.Decimal(5, 2)
+  taxAmount     Decimal     @db.Decimal(12, 2)
+  total         Decimal     @db.Decimal(12, 2)
+  issuedAt      DateTime    @default(now())
+}
+
+// ───────────────────────────── Ratings ─────────────────────────────
+
+model Review {
+  id               String       @id @default(cuid())
+  buyerId          String
+  buyer            User         @relation(fields: [buyerId], references: [id])
+  boutiqueId       String
+  boutique         Boutique     @relation(fields: [boutiqueId], references: [id], onDelete: Cascade)
+  productId        String?
+  product          Product?     @relation(fields: [productId], references: [id], onDelete: SetNull)
+  orderItemId      String       @unique // one review per purchased order item
+  orderItem        OrderItem    @relation(fields: [orderItemId], references: [id])
+  rating           Int // 1..5 (CHECK constraint in migration)
+  comment          String?
+  isVerifiedPurchase Boolean    @default(true)
+  status           ReviewStatus @default(PUBLISHED)
+  moderationNote   String?
+  sellerResponse   String?
+  sellerRespondedAt DateTime?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+  photos           ReviewPhoto[]
+
+  @@index([boutiqueId, status, createdAt])
+  @@index([productId, status])
+}
+
+model ReviewPhoto {
+  id         String @id @default(cuid())
+  reviewId   String
+  review     Review @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  storageKey String
+  position   Int    @default(0)
+}
+
+model GoogleRating {
+  boutiqueId   String    @id
+  boutique     Boutique  @relation(fields: [boutiqueId], references: [id], onDelete: Cascade)
+  placeId      String
+  placeName    String?
+  mapsUri      String?
+  rating       Decimal?  @db.Decimal(2, 1)
+  reviewCount  Int?
+  lastSyncedAt DateTime?
+  lastError    String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+// ───────────────────────────── Platform ─────────────────────────────
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String // ORDER_CONFIRMED, NEW_ORDER, LOW_STOCK, VERIFICATION_APPROVED...
+  data      Json      @default("{}")
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, readAt, createdAt])
+}
+
+model EmailLog {
+  id        String      @id @default(cuid())
+  to        String
+  subject   String
+  body      String
+  status    EmailStatus @default(QUEUED)
+  provider  String
+  error     String?
+  createdAt DateTime    @default(now())
+}
+
+model AnalyticsEvent {
+  id         String             @id @default(cuid())
+  type       AnalyticsEventType
+  productId  String?
+  boutiqueId String?
+  userId     String?
+  sessionKey String?
+  query      String?
+  metadata   Json?
+  createdAt  DateTime           @default(now())
+
+  @@index([type, createdAt])
+  @@index([productId, type])
+  @@index([boutiqueId, type, createdAt])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actor      User?    @relation("AuditActor", fields: [actorId], references: [id])
+  action     String
+  entityType String
+  entityId   String?
+  metadata   Json?
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([actorId, createdAt])
+  @@index([action, createdAt])
+}
+
+model PlatformSetting {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+}
+
+model CommissionRule {
+  id          String    @id @default(cuid())
+  name        String
+  ratePercent Decimal   @db.Decimal(5, 2)
+  categoryId  String?
+  category    Category? @relation(fields: [categoryId], references: [id])
+  boutiqueId  String?
+  boutique    Boutique? @relation(fields: [boutiqueId], references: [id])
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+}
+
+model PlatformCommission {
+  id            String           @id @default(cuid())
+  sellerOrderId String           @unique
+  sellerOrder   SellerOrder      @relation(fields: [sellerOrderId], references: [id], onDelete: Cascade)
+  ratePercent   Decimal          @db.Decimal(5, 2)
+  baseAmount    Decimal          @db.Decimal(12, 2)
+  amount        Decimal          @db.Decimal(12, 2)
+  status        CommissionStatus @default(ACCRUED)
+  createdAt     DateTime         @default(now())
+}
+
+model SellerPayout {
+  id          String       @id @default(cuid())
+  boutiqueId  String
+  boutique    Boutique     @relation(fields: [boutiqueId], references: [id])
+  amount      Decimal      @db.Decimal(12, 2)
+  status      PayoutStatus @default(PENDING)
+  periodStart DateTime
+  periodEnd   DateTime
+  reference   String?
+  createdAt   DateTime     @default(now())
+}
+
+model SubscriptionPlan {
+  id           String     @id @default(cuid())
+  code         String     @unique // BASIC, PROFESSIONAL, PREMIUM
+  monthlyPrice Decimal    @db.Decimal(12, 2)
+  features     Json
+  isActive     Boolean    @default(false) // not sold until billing exists
+  boutiques    Boutique[]
+}
+
+model FeaturedPlacement {
+  id          String        @id @default(cuid())
+  type        PlacementType
+  productId   String?
+  product     Product?      @relation(fields: [productId], references: [id], onDelete: Cascade)
+  boutiqueId  String?
+  boutique    Boutique?     @relation(fields: [boutiqueId], references: [id], onDelete: Cascade)
+  isSponsored Boolean       @default(false) // must be labeled "Sponsored" in UI
+  position    Int           @default(0)
+  startsAt    DateTime      @default(now())
+  endsAt      DateTime?
+  createdAt   DateTime      @default(now())
+
+  @@index([type, startsAt])
+}
+
+model HomepageBanner {
+  id        String   @id @default(cuid())
+  imageKey  String?
+  link      String?
+  content   Json // { fr: {title, subtitle}, en: {...}, ar: {...} }
+  position  Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+}
+
+model DataRequest {
+  id         String            @id @default(cuid())
+  userId     String
+  user       User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type       DataRequestType
+  status     DataRequestStatus @default(OPEN)
+  note       String?
+  createdAt  DateTime          @default(now())
+  resolvedAt DateTime?
+}
+
+model JobRun {
+  id         String   @id @default(cuid())
+  name       String
+  startedAt  DateTime @default(now())
+  finishedAt DateTime?
+  result     Json?
+  error      String?
+
+  @@index([name, startedAt])
+}

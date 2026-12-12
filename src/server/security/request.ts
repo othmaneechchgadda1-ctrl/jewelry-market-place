@@ -1,0 +1,27 @@
+import "server-only";
+import { headers } from "next/headers";
+
+export async function clientIp(): Promise<string> {
+  const h = await headers();
+  return (h.get("x-forwarded-for")?.split(",")[0].trim() || h.get("x-real-ip") || "unknown").slice(0, 64);
+}
+export async function userAgent(): Promise<string> {
+  return ((await headers()).get("user-agent") ?? "").slice(0, 300);
+}
+
+/**
+ * CSRF defence for route handlers that mutate state: require same-origin
+ * Origin (or Referer) header. Server Actions get Next.js' built-in origin check.
+ */
+export function assertSameOrigin(req: Request) {
+  const origin = req.headers.get("origin") ?? (req.headers.get("referer") ? new URL(req.headers.get("referer")!).origin : null);
+  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
+  if (!origin || !host) throw new HttpError(403, "missing_origin");
+  if (new URL(origin).host !== host) throw new HttpError(403, "cross_origin");
+}
+
+export class HttpError extends Error {
+  constructor(public status: number, message: string) {
+    super(message);
+  }
+}
