@@ -28,6 +28,11 @@ export function errorMessage(dict: Dictionary, code?: string, vars: Record<strin
     licence_not_accepted: dict.admin.verify?.licenceNotAccepted,
     already_reviewed: dict.review.alreadyReviewed,
     not_eligible: dict.review.notEligible,
+    gold_purity_not_allowed: dict.errors.goldPurity,
+    item_not_found: dict.errors.itemNotFound,
+    weights_must_sum_100: dict.errors.weightsSum,
+    internal_link_only: dict.errors.internalLink,
+    invalid_percent: dict.errors.invalidPercent,
     ...((dict.seller.margin?.errors ?? {}) as Record<string, string>),
   };
   if (code === "out_of_stock") return fmt(dict.errors.outOfStock, vars);
