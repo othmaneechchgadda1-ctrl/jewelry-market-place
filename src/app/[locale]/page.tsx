@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { pageLocale, type PageProps } from "@/lib/page";
 import { href } from "@/i18n";
 import { db } from "@/lib/db";
-import { getCategoryTree } from "@/server/queries/catalog";
+import { getCategoryTree, getCitiesWithBoutiques } from "@/server/queries/catalog";
 import { getPublicProductsByIds, listPublicProducts } from "@/server/queries/products";
 import { getFeaturedBoutiques } from "@/server/queries/boutiques";
 import { ProductGrid } from "@/components/product/product-card";
@@ -22,14 +22,15 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 export default async function Home({ params }: PageProps) {
   const { locale, dict: d } = await pageLocale(params);
   const now = new Date();
-  const [categories, featuredPlacements, newArrivals, popular, wedding, boutiques, banners] = await Promise.all([
+  const [categories, featuredPlacements, newArrivals, popular, wedding, boutiques, cities, banners] = await Promise.all([
     getCategoryTree(locale),
     db.featuredPlacement.findMany({ where: { type: "PRODUCT", startsAt: { lte: now }, OR: [{ endsAt: null }, { endsAt: { gt: now } }] }, orderBy: { position: "asc" }, take: 8 }),
     listPublicProducts(locale, {}, [{ publishedAt: "desc" }], 8),
     // Popularity uses real recorded stats only (sales, then views); nothing is invented.
     listPublicProducts(locale, { OR: [{ salesCount: { gt: 0 } }, { viewCount: { gt: 0 } }] }, [{ salesCount: "desc" }, { viewCount: "desc" }], 4),
     listPublicProducts(locale, { collections: { some: { collection: { slug: "wedding" } } } }, [{ publishedAt: "desc" }], 4),
-    getFeaturedBoutiques(6),
+    getFeaturedBoutiques(8),
+    getCitiesWithBoutiques(),
     db.homepageBanner.findMany({ where: { isActive: true }, orderBy: { position: "asc" }, take: 3 }),
   ]);
   const featured = await getPublicProductsByIds(featuredPlacements.map((f) => f.productId!).filter(Boolean), locale);
@@ -58,6 +59,29 @@ export default async function Home({ params }: PageProps) {
             {heroImgs[0] && <div className="relative col-span-3 row-span-6 overflow-hidden rounded-[2rem] shadow-[var(--shadow-lift)]"><Image src={heroImgs[0]} alt="" fill priority sizes="(max-width:1024px) 60vw, 30vw" className="object-cover" /></div>}
             {heroImgs[1] && <div className="relative col-span-2 row-span-3 overflow-hidden rounded-[1.5rem]"><Image src={heroImgs[1]} alt="" fill sizes="20vw" className="object-cover" /></div>}
             {heroImgs[2] && <div className="relative col-span-2 row-span-3 overflow-hidden rounded-[1.5rem]"><Image src={heroImgs[2]} alt="" fill sizes="20vw" className="object-cover" /></div>}
+          </div>
+        </div>
+      </section>
+
+      {/* Jewelers first, like a delivery app: scroll through boutiques, pick one, browse its window. */}
+      <section className="container-page pt-12">
+        <div className="flex items-end justify-between gap-4">
+          <div>
+            <p className="eyebrow">✓ {d.boutique.verified}</p>
+            <h2 className="mt-2 font-display text-3xl sm:text-4xl">{d.boutique.pickJeweler}</h2>
+          </div>
+          <Link href={href(locale, "/boutiques")} className="link shrink-0 text-sm">{d.common.viewAll}</Link>
+        </div>
+        {cities.length > 1 && (
+          <div className="-mx-4 mt-5 overflow-x-auto px-4 pb-1">
+            <div className="flex gap-2">
+              {cities.map((c) => <Link key={c} href={href(locale, `/boutiques?city=${encodeURIComponent(c)}`)} className="shrink-0 whitespace-nowrap rounded-full border border-sand bg-ivory px-4 py-2 text-sm text-ink transition hover:border-champagne">{c}</Link>)}
+            </div>
+          </div>
+        )}
+        <div className="-mx-4 mt-5 snap-x snap-mandatory overflow-x-auto px-4 pb-4">
+          <div className="flex gap-5">
+            {boutiques.map((b) => <BoutiqueCard key={b.id} b={b} locale={locale} sponsored={b.sponsored} className="w-[78%] shrink-0 snap-start sm:w-[44%] lg:w-[31%]" />)}
           </div>
         </div>
       </section>
@@ -97,14 +121,6 @@ export default async function Home({ params }: PageProps) {
           <ProductGrid products={featured} locale={locale} sponsoredIds={sponsoredIds} />
         </Section>
       )}
-
-      <section className="bg-cream py-4">
-        <Section eyebrow={d.boutique.verified} title={d.home.verifiedBoutiquesTitle} action={{ label: d.common.viewAll, href: href(locale, "/boutiques") }}>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {boutiques.map((b) => <BoutiqueCard key={b.id} b={b} locale={locale} sponsored={b.sponsored} />)}
-          </div>
-        </Section>
-      </section>
 
       <Section title={d.home.newArrivalsTitle} action={{ label: d.common.viewAll, href: href(locale, "/new-arrivals") }}>
         {newArrivals.length ? <ProductGrid products={newArrivals} locale={locale} /> : <p className="text-muted">{d.home.emptyProducts}</p>}

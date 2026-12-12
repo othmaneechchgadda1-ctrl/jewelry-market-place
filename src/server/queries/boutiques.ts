@@ -8,6 +8,12 @@ import type { BoutiqueCardData } from "@/components/boutique/boutique-card";
 const cardSelect = {
   id: true, slug: true, name: true, city: true, logoKey: true, status: true, publishedProductCount: true, followerCount: true,
   combinedRating: true, marketplaceReviewCount: true, googleRating: { select: { reviewCount: true, rating: true } },
+  coverKey: true, deliveryFee: true, freeDeliveryThreshold: true, codEnabled: true,
+  // Up to 3 product photos for the card's shop-window mosaic (public product images only).
+  products: {
+    where: { status: "PUBLISHED" }, orderBy: [{ salesCount: "desc" }, { publishedAt: "desc" }], take: 3,
+    select: { images: { orderBy: [{ isMain: "desc" }, { position: "asc" }], take: 1, select: { storageKey: true } } },
+  },
 } satisfies Prisma.BoutiqueSelect;
 
 type CardRow = Prisma.BoutiqueGetPayload<{ select: typeof cardSelect }>;
@@ -15,6 +21,9 @@ export function toCard(b: CardRow): BoutiqueCardData & { id: string } {
   return {
     id: b.id, slug: b.slug, name: b.name, city: b.city, logo: mediaUrl(b.logoKey), verified: b.status === "APPROVED",
     productCount: b.publishedProductCount, followerCount: b.followerCount,
+    cover: mediaUrl(b.coverKey),
+    previews: b.products.map((p) => mediaUrl(p.images[0]?.storageKey ?? null)).filter((u): u is string => !!u),
+    deliveryFee: b.deliveryFee.toString(), freeFrom: b.freeDeliveryThreshold?.toString() ?? null, cod: b.codEnabled,
     rating: { combined: b.combinedRating ? Number(b.combinedRating) : null, marketplaceCount: b.marketplaceReviewCount, googleCount: b.googleRating?.rating != null ? b.googleRating.reviewCount ?? 0 : 0 },
   };
 }
