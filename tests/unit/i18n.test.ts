@@ -51,4 +51,11 @@ describe("i18n", () => {
     expect(formatPrice("4490.50", "fr")).toMatch(/MAD$/);
     expect(formatPrice("4490", "ar")).toMatch(/درهم$/);
   });
+  it("never groups thousands with a dot in French or Arabic (would read as a decimal)", () => {
+    for (const l of ["fr", "ar"] as const) {
+      const out = formatPrice("5056", l);
+      expect(out).not.toMatch(/5\.056/);
+      expect(out.replace(/\s/g, " ")).toMatch(/5 056/);
+    }
+  });
 });

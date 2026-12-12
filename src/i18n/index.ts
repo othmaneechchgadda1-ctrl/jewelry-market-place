@@ -28,8 +28,10 @@ export function tKey(locale: Locale, path: string, vars?: Record<string, string 
   return typeof value === "string" ? fmt(value, vars) : path;
 }
 
-// Arabic uses French-style digit grouping (5 056) to avoid "5.056" being read as a decimal.
-const intlLocale: Record<Locale, string> = { fr: "fr-MA", en: "en-MA", ar: "fr-MA" };
+// Numbers use space grouping ("5 056,50") in French and Arabic: ICU's fr-MA uses "5.056",
+// which reads like a decimal. Dates use the Moroccan locales.
+const intlLocale: Record<Locale, string> = { fr: "fr-FR", en: "en-GB", ar: "fr-FR" };
+const dateLocale: Record<Locale, string> = { fr: "fr-MA", en: "en-GB", ar: "ar-MA" };
 
 /** Prices are always MAD. Uses Latin digits in all locales for clarity. */
 export function formatPrice(amount: string | number | { toString(): string }, locale: Locale): string {
@@ -52,7 +54,7 @@ export function formatWeight(g: string | number | { toString(): string }, locale
 }
 
 export function formatDate(d: Date | string, locale: Locale, withTime = false) {
-  return new Intl.DateTimeFormat(`${intlLocale[locale]}-u-nu-latn`, {
+  return new Intl.DateTimeFormat(`${dateLocale[locale]}-u-nu-latn`, {
     dateStyle: "medium",
     ...(withTime ? { timeStyle: "short" } : {}),
   }).format(new Date(d));

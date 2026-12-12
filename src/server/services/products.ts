@@ -24,7 +24,7 @@ const optDecimal = (dp: number, max?: number) => z.union([decimal(dp, max), z.li
 
 const translationSchema = z.object({ title: z.string().trim().max(150), description: z.string().trim().max(5000) });
 
-export const productInputSchema = z
+export const productBaseSchema = z
   .object({
     sourceLocale: z.enum(LOCALES),
     translations: z.object({ fr: translationSchema.optional(), en: translationSchema.optional(), ar: translationSchema.optional() }),
@@ -59,8 +59,8 @@ export const productInputSchema = z
     lowStockThreshold: z.coerce.number().int().min(0).max(1000).default(1),
     videoUrl: z.union([z.string().trim().url().max(500).refine((u) => u.startsWith("https://"), "https_only"), z.literal("")]).optional().default(""),
     specs: z.array(z.object({ key: z.string().trim().min(1).max(60), value: z.string().trim().min(1).max(200) })).max(20).default([]),
-  })
-  .superRefine((v, ctx) => {
+  });
+export const productInputSchema = productBaseSchema.superRefine((v, ctx) => {
     const src = v.translations[v.sourceLocale];
     if (!src || src.title.length < 3) ctx.addIssue({ code: "custom", path: ["title"], message: "required" });
     if (!src || src.description.length < 10) ctx.addIssue({ code: "custom", path: ["description"], message: "required" });
