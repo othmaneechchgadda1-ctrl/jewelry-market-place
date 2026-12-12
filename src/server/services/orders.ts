@@ -371,8 +371,11 @@ export async function resolveBuyerRequest(actor: Actor, requestId: string, appro
   if (!req || req.sellerOrder.boutique.ownerId !== actor.id) throw new ForbiddenError();
   if (req.status !== "OPEN") throw new AppError("invalid_transition");
   if (!approve && !response?.trim()) throw new AppError("reason_required");
+  // Check the cancellation is still possible BEFORE recording the decision.
+  const cancelAction = req.sellerOrder.status === "PENDING" ? "REJECT" : "CANCEL";
+  if (approve && req.type === "CANCELLATION" && !canTransition(req.sellerOrder.status, cancelAction)) throw new AppError("invalid_transition");
   await db.orderRequest.update({ where: { id: req.id }, data: { status: approve ? "APPROVED" : "REJECTED", response: response?.trim().slice(0, 1000) || null, resolvedAt: new Date() } });
-  if (approve && req.type === "CANCELLATION") await transitionSellerOrder(actor, req.sellerOrderId, "CANCEL", { reason: `buyer request: ${req.reason}` });
+  if (approve && req.type === "CANCELLATION") await transitionSellerOrder(actor, req.sellerOrderId, cancelAction, { reason: `buyer request: ${req.reason}` });
   await notify(req.buyerId, "REQUEST_UPDATE", { type: req.type, number: req.sellerOrder.order.number, status: approve ? "APPROVED" : "REJECTED" }, `/${req.sellerOrder.order.locale}/account/orders/${req.sellerOrder.orderId}`);
   await audit({ actorId: actor.id, action: `order.request_${approve ? "approved" : "rejected"}`, entityType: "OrderRequest", entityId: req.id });
 }

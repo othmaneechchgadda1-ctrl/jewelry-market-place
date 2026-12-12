@@ -23,7 +23,7 @@ const schema = z.object({
   DEEPL_API_KEY: z.string().optional(),
   DEEPL_API_URL: z.string().default("https://api-free.deepl.com"),
   CRON_SECRET: z.string().optional(),
-  SUPPORT_EMAIL: z.string().email().optional(),
+  SUPPORT_EMAIL: z.union([z.string().email(), z.literal("")]).optional(),
   SUPPORT_PHONE: z.string().optional(),
 });
 
